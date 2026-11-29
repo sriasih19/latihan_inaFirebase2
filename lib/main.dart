@@ -1,6 +1,25 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+import 'package:latihan_week8/fcm_token_card.dart';
+import 'package:latihan_week8/firebase_options.dart';
+import 'package:latihan_week8/notification_service.dart';
 
-void main() => runApp(const MyApp());
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+
+  // Handler untuk pesan saat aplikasi background / mati
+  FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+
+  runApp(const MyApp());
+
+  // Inisialisasi notifikasi (izin, token, listener)
+  await NotificationService.init();
+}
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
@@ -9,14 +28,38 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'Login App',
+      title: 'Firebase Auth Simple',
+      navigatorKey: navigatorKey, // agar bisa navigasi dari notifikasi
       theme: ThemeData(colorSchemeSeed: Colors.indigo, useMaterial3: true),
-      home: const LoginPage(),
+      home: const AuthWrapper(),
     );
   }
 }
 
+// ======================= AUTH WRAPPER =======================
+class AuthWrapper extends StatelessWidget {
+  const AuthWrapper({super.key});
 
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<User?>(
+      stream: FirebaseAuth.instance.authStateChanges(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        if (snapshot.hasData) {
+          return UserInfoScreen(user: snapshot.data!);
+        }
+        return const LoginPage();
+      },
+    );
+  }
+}
+
+// ======================= LOGIN PAGE =======================
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
 
@@ -38,23 +81,29 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  Future<void> _auth({required bool register}) async {
     if (!_formKey.currentState!.validate()) return;
-
     setState(() => _loading = true);
-    await Future.delayed(const Duration(seconds: 1));
-    if (!mounted) return;
-    setState(() => _loading = false);
-
-    if (_emailC.text.trim() == 'admin@mail.com' && _passC.text == '123456') {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => HomePage(email: _emailC.text.trim())),
-      );
-    } else {
+    try {
+      final auth = FirebaseAuth.instance;
+      if (register) {
+        await auth.createUserWithEmailAndPassword(
+          email: _emailC.text.trim(),
+          password: _passC.text,
+        );
+      } else {
+        await auth.signInWithEmailAndPassword(
+          email: _emailC.text.trim(),
+          password: _passC.text,
+        );
+      }
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Email atau password salah')),
+        SnackBar(content: Text(e.message ?? 'Terjadi kesalahan (${e.code})')),
       );
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -76,8 +125,6 @@ class _LoginPageState extends State<LoginPage> {
                 const SizedBox(height: 4),
                 const Text('Silakan login untuk melanjutkan'),
                 const SizedBox(height: 32),
-
-                // Email
                 TextFormField(
                   controller: _emailC,
                   keyboardType: TextInputType.emailAddress,
@@ -97,8 +144,6 @@ class _LoginPageState extends State<LoginPage> {
                   },
                 ),
                 const SizedBox(height: 16),
-
-                // Password
                 TextFormField(
                   controller: _passC,
                   obscureText: _obscure,
@@ -119,13 +164,11 @@ class _LoginPageState extends State<LoginPage> {
                   },
                 ),
                 const SizedBox(height: 24),
-
-                // Tombol login
                 SizedBox(
                   width: double.infinity,
                   height: 48,
                   child: FilledButton(
-                    onPressed: _loading ? null : _submit,
+                    onPressed: _loading ? null : () => _auth(register: false),
                     child: _loading
                         ? const SizedBox(
                             height: 20,
@@ -135,10 +178,10 @@ class _LoginPageState extends State<LoginPage> {
                         : const Text('Login'),
                   ),
                 ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Demo: admin@mail.com / 123456',
-                  style: TextStyle(color: Colors.grey, fontSize: 12),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: _loading ? null : () => _auth(register: true),
+                  child: const Text('Belum punya akun? Daftar'),
                 ),
               ],
             ),
@@ -149,27 +192,55 @@ class _LoginPageState extends State<LoginPage> {
   }
 }
 
-
-class HomePage extends StatelessWidget {
-  final String email;
-  const HomePage({super.key, required this.email});
+// ======================= USER INFO SCREEN =======================
+class UserInfoScreen extends StatelessWidget {
+  final User user;
+  const UserInfoScreen({super.key, required this.user});
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Home'),
+        title: const Text('Dashboard User'),
         actions: [
           IconButton(
             icon: const Icon(Icons.logout),
-            onPressed: () => Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(builder: (_) => const LoginPage()),
-            ),
+            onPressed: () => FirebaseAuth.instance.signOut(),
           ),
         ],
       ),
-      body: Center(child: Text('Selamat datang, $email')),
+      body: SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            children: [
+              const Icon(Icons.check_circle, size: 80, color: Colors.green),
+              const SizedBox(height: 12),
+              const Text(
+                'Login Berhasil!',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 16),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.email),
+                  title: const Text('Email'),
+                  subtitle: Text(user.email ?? '-'),
+                ),
+              ),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.badge),
+                  title: const Text('UID'),
+                  subtitle: Text(user.uid),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const FcmTokenCard(),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
