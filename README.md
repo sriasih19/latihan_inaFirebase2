@@ -1,17 +1,21 @@
-# latihan_week8
+# Latihan Week 8 - Firebase Cloud Messaging
 
-A new Flutter project.
+Aplikasi Flutter dengan notifikasi Firebase Cloud Messaging (FCM).
+Notifikasi dikirim lewat web pengirim berbasis Python (Flask) menggunakan FCM HTTP v1.
 
-## Getting Started
+## Pengujian FCM
 
-This project is a starting point for a Flutter application.
+### 1. Foreground
+Notifikasi diterima saat aplikasi sedang terbuka.
 
-A few resources to get you started if this is your first Flutter project:
+<img src="screenshots/foreground.png" width="300">
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+### 2. Background
+Notifikasi diterima saat aplikasi berjalan di latar belakang.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+<img src="screenshots/background.png" width="300">
+
+### 3. Terminated
+Notifikasi diterima saat aplikasi sudah ditutup.
+
+<img src="screenshots/terminated.png" width="300">
